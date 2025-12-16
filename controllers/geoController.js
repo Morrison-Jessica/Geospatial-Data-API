@@ -1,6 +1,7 @@
 // /controllers/geoController.js
 const axios = require('axios');
 require('dotenv').config();
+const https = require('https');
 const GeoData = require('../models/GeoData.models');
 const mongoose = require('mongoose');
 
@@ -16,7 +17,11 @@ const mongoose = require('mongoose');
   - getGeoDataById: get specific doc
 */
 
+
+
 const WEATHERAPI_KEY = process.env.WEATHERAPI_KEY; // required for external fetch
+console.log('WEATHER KEY:', process.env.WEATHERAPI_KEY);
+
 
 
 // Helper: validate lat/lon numbers
@@ -25,12 +30,21 @@ const validateLatLon = (lat, lon) => {
   const nLon = parseFloat(lon);
   if (Number.isNaN(nLat) || Number.isNaN(nLon)) return null;
   return { lat: nLat, lon: nLon };
+
+  
 };
 // ==================================
 // ==== FETCH EXTERNAL BY COORDS ====
 // ==================================
 // calls WeatherAPI lat/lon, returns parsed response
 exports.fetchExternalByCoords = async (req, res, next) => {
+  console.log('QUERY:', req.query);
+
+const { lat, lon } = req.query;
+
+if (!lat || !lon) {
+  return res.status(400).json({ error: 'lat and lon are required' });
+}
   try {
     const { lat, lon } = req.query;
     const coords = validateLatLon(lat, lon);
@@ -40,10 +54,14 @@ exports.fetchExternalByCoords = async (req, res, next) => {
       return res.status(500).json({ error: 'WEATHERAPI_KEY not configured on server' });
     }
 
-    // Call WeatherAPI current weather endpoint
+    console.log('coords:', coords); // should print { lat: 35, lon: 139 
+    // Calls WeatherAPI current weather endpoint
     const url = `https://api.weatherapi.com/v1/current.json?key=${WEATHERAPI_KEY}&q=${coords.lat},${coords.lon}`;
+    console.log('FINAL URL:', url);
 
-    const response = await axios.get(url, { timeout: 8000, headers: { 'User-Agent': 'Node.js Server' });
+    const response = await axios.get(url, { timeout: 8000,  headers: {'User-Agent':'Node.js Server' }
+      
+  });
     const data = response.data;
 
     // Minimal parsing to keep response light
@@ -74,22 +92,24 @@ exports.fetchExternalByCoords = async (req, res, next) => {
     };
 
     return res.json({ provider: 'weatherapi', raw: data, parsed });
-  } catch (err) {
+    } catch (err) {
     if (err.response) {
       // API returned an error response
       return res.status(err.response.status).json({ error: err.response.data || 'External API error' });
     }
     next(err);
-  }
-};
+  };
+}
 // =======================
 // ==== SAVE GEO DATA ====
 // =======================
 // saves incoming geospatial JSON to MongoDB
 exports.saveGeoData = async (req, res, next) => {
   try {
-    const { location, provider, providerData, notes } = req.body;
-
+    const {  providerData } = req.body;
+    console.log("parsed", providerData);
+    const location ={};
+location.coordinates = [providerData.location.lon, providerData.location.lat];
     if (!location || !Array.isArray(location.coordinates) || location.coordinates.length !== 2) {
       return res.status(400).json({ error: 'location must be provided as GeoJSON Point { type: "Point", coordinates: [lon, lat] }' });
     }
@@ -99,9 +119,9 @@ exports.saveGeoData = async (req, res, next) => {
         type: 'Point',
         coordinates: location.coordinates
       },
-      provider: provider || 'manual',
+     
       providerData: providerData || {},
-      notes
+     
     });
 
     const saved = await doc.save();

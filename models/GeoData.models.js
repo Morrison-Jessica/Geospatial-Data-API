@@ -16,9 +16,8 @@ const GeoDataSchema = new mongoose.Schema({
   },
   provider: { type: String, default: 'weatherapi' }, // source API
   providerData: { type: mongoose.Schema.Types.Mixed }, // raw API response / parsed useful fields
-  notes: { type: String },
-  createdAt: { type: Date, default: Date.now }
-});
+  
+} , { timestamps: true});
 
 // creates 2dsphere index for geospatial queries
 GeoDataSchema.index({ location: '2dsphere' });
